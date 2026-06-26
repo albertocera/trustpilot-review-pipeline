@@ -1,0 +1,409 @@
+{
+  "name": "Shein - Collect Trustpilot Reviews INT",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "https://www.trustpilot.com/review/www.shein.com",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "en-US,en;q=0.9"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        160,
+        -224
+      ],
+      "id": "34840d8d-1693-48d2-b318-c43a42edd998",
+      "name": "Fetch Trustpilot Page"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "review_card",
+              "cssSelector": "article[data-service-review-card-paper=\"true\"]",
+              "returnValue": "html",
+              "returnArray": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "a48672d9-1a1e-49ff-972f-414f09061735",
+      "name": "Extract Review Cards"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "review_card",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        400,
+        -224
+      ],
+      "id": "c57f123d-e10c-42f1-b6b4-5b202fc388b8",
+      "name": "Split Reviews"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "dataPropertyName": "review_card",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "review_text",
+              "cssSelector": "p[data-service-review-text-typography=\"true\"]"
+            },
+            {
+              "key": "rating",
+              "cssSelector": "[data-service-review-rating]",
+              "returnValue": "attribute",
+              "attribute": "data-service-review-rating"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        464,
+        0
+      ],
+      "id": "1a20bf7b-ba48-429f-b16b-e8894aabe320",
+      "name": "Parse Review"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4903e46c-f68d-4004-a67a-f283e6e53ff0",
+              "name": "review_text_clean",
+              "value": "={{$json.review_text.trim()}}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "include": "selected",
+        "includeFields": "rating",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        656,
+        -224
+      ],
+      "id": "9b57d476-3f60-4921-9f06-be5023f23f57",
+      "name": "Clean Review Text"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "114d14be-cd60-488d-a71d-2d17183081d8",
+              "leftValue": "={{$json.review_text_clean.length}}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        720,
+        0
+      ],
+      "id": "a574fb85-470d-4d0a-854b-39c3ef1f1b93",
+      "name": "Filter Empty Reviews"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6bded5a8-e913-4412-ba69-c0db404637bb",
+              "name": "market",
+              "value": "INT",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        912,
+        -224
+      ],
+      "id": "11270bde-52ee-448c-af61-ded040ee2a84",
+      "name": "Set Market"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a data extraction engine.\nReturn ONLY valid JSON. No backticks, no markdown, no extra text.\nIf a field is missing, use null.\n"
+            },
+            {
+              "content": "=Extract structured insights from this Trustpilot review.\n\nReturn a JSON object with exactly these keys:\nmarket (string),\nrating (number),\nsentiment (\"positive\" | \"neutral\" | \"negative\"),\ntopics (array of 3-7 short strings),\nkey_issue (string or null),\nsummary (string, max 25 words).\n\nInput:\nmarket: {{$json.market}}\nrating: {{$json.rating}}\nreview_text: {{$json.review_text_clean}}\n"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        1120,
+        -224
+      ],
+      "id": "ab0bb9af-cab4-4e0d-955e-299ba47ea467",
+      "name": "Extract Insights",
+      "credentials": {
+        "openAiApi": {
+          "id": "sFjN5j09KziL6rm5",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const ai = JSON.parse(item.json.output[0].content[0].text);\n\n  return {\n    json: {\n      market: item.json.market,\n      rating: item.json.rating,\n      review_text_clean: item.json.review_text_clean,\n      ai_result: ai\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        48
+      ],
+      "id": "c50b6901-905d-4500-83ea-b716a58974af",
+      "name": "Parse Output"
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = JSON.stringify(items.map(i => i.json), null, 2);\n\nreturn [\n  {\n    binary: {\n      data: {\n        data: Buffer.from(content),\n        mimeType: 'application/json',\n        fileName: 'reviews_ai_results.json',\n      }\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        48
+      ],
+      "id": "5693cef1-3721-4e69-bade-d9d0a1dfe132",
+      "name": "Export JSON"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "/home/node/reviews_ai_results.json",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        1312,
+        48
+      ],
+      "id": "3e826b8f-5a26-49a7-a1d1-1dafafbb2b3c",
+      "name": "Save Results"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "75dd17ee-94a9-40a7-bcca-569ea5546bf3",
+      "name": "Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Fetch Trustpilot Page": {
+      "main": [
+        [
+          {
+            "node": "Extract Review Cards",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Review Cards": {
+      "main": [
+        [
+          {
+            "node": "Split Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Reviews": {
+      "main": [
+        [
+          {
+            "node": "Parse Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Review": {
+      "main": [
+        [
+          {
+            "node": "Clean Review Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Review Text": {
+      "main": [
+        [
+          {
+            "node": "Filter Empty Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Empty Reviews": {
+      "main": [
+        [
+          {
+            "node": "Set Market",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Market": {
+      "main": [
+        [
+          {
+            "node": "Extract Insights",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Insights": {
+      "main": [
+        [
+          {
+            "node": "Parse Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Output": {
+      "main": [
+        [
+          {
+            "node": "Export JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Export JSON": {
+      "main": [
+        [
+          {
+            "node": "Save Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Trustpilot Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "33bb4a7f-c55f-49cd-8a86-2b2f3299715d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "254a1f801a004450589706e9f5ce886885817fb64b7f4e1021168c424bd09487"
+  },
+  "id": "WcduwpdwMU3-n9skE4O-v",
+  "tags": []
+}

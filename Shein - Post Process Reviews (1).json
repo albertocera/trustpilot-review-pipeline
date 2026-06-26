@@ -1,0 +1,249 @@
+{
+  "name": "Shein - Post Process Reviews",
+  "nodes": [
+    {
+      "parameters": {
+        "fileSelector": "/home/node/reviews_ai_results.json",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        208,
+        0
+      ],
+      "id": "8bcb30ee-8a05-4a35-828c-836eb9338efa",
+      "name": "Load Reviews"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "e1278aae-984d-4e05-9061-1d0eb85d31b5",
+      "name": "Run Analysis"
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        416,
+        0
+      ],
+      "id": "88e0748e-817d-437c-a0c4-25747d54a95e",
+      "name": "Parse Reviews"
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = items[0].json.data;\n\nreturn results.map(r => {\n  return {\n    json: {\n      ...r.ai_result\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        0
+      ],
+      "id": "fe9afc06-cecf-47ed-ad82-732a308e8928",
+      "name": "Normalize Reviews"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const topics = (item.json.topics || [])\n  .map(t => (t || \"\").toLowerCase().trim())\n  .filter(Boolean);\n\nreturn {\n  json: {\n    ...item.json,\n    topics,\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        64,
+        208
+      ],
+      "id": "68567fbd-6ebd-4683-b490-c665af872e80",
+      "name": "Clean Topics"
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\n\nitems.forEach((item, idx) => {\n  const topics = item.json.topics || [];\n\n  topics.forEach((topic) => {\n    out.push({\n      json: {\n        review_id: idx,                 // utile per risalire alla recensione\n        market: item.json.market,\n        rating: item.json.rating,\n        sentiment: item.json.sentiment,\n        topic,\n        key_issue: item.json.key_issue ?? null,\n        summary: item.json.summary ?? null,\n      }\n    });\n  });\n});\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        208
+      ],
+      "id": "e028dbd5-9d82-4c30-9fa7-ae9719f85c9d",
+      "name": "Explode Topics"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const t = (item.json.topic || \"\").toLowerCase();\n\nlet cluster = \"other\";\n\n// 🟠 EXPECTATION & PERCEPTION GAP\nif (\n  t.includes(\"expectation\") ||\n  t.includes(\"appearance\") ||\n  t.includes(\"origin\") ||\n  t.includes(\"description\") ||\n  t.includes(\"image\") ||\n  t.includes(\"size\") ||\n  t.includes(\"thickness\") ||\n  t.includes(\"personalised\") ||\n  t.includes(\"accuracy\")\n) {\n  cluster = \"expectation_gap\";\n}\n\n// 🔴 DELIVERY & LOGISTICS\nelse if (\n  t.includes(\"deliver\") ||\n  t.includes(\"shipping\") ||\n  t.includes(\"tracking\") ||\n  t.includes(\"usps\") ||\n  t.includes(\"package\") ||\n  t.includes(\"parcel\") ||\n  t.includes(\"warehouse\")\n) {\n  cluster = \"delivery_logistics\";\n}\n\n// 🔴 RETURNS / REFUNDS\nelse if (\n  t.includes(\"return\") ||\n  t.includes(\"refund\") ||\n  t.includes(\"gift card\")\n) {\n  cluster = \"returns_refunds\";\n}\n\n// 🔴 CUSTOMER SERVICE\nelse if (\n  t.includes(\"customer service\") ||\n  t.includes(\"support\") ||\n  t.includes(\"communication\")\n) {\n  cluster = \"customer_service\";\n}\n\n// 🔴 TRUST / LEGAL / ESCALATION\nelse if (\n  t.includes(\"dispute\") ||\n  t.includes(\"complaint\") ||\n  t.includes(\"court\") ||\n  t.includes(\"proof\") ||\n  t.includes(\"company\") ||\n  t.includes(\"scam\")\n) {\n  cluster = \"trust_risk\";\n}\n\n// 🔴 LOSS & DAMAGE (economico / emotivo)\nelse if (\n  t.includes(\"lost\") ||\n  t.includes(\"missing\") ||\n  t.includes(\"mental\") ||\n  t.includes(\"damage\")\n) {\n  cluster = \"loss_damage\";\n}\n\n// 🟢 VALUE & CONVENIENCE\nelse if (\n  t.includes(\"variety\") ||\n  t.includes(\"convenience\") ||\n  t.includes(\"repeat\") ||\n  t.includes(\"loyalty\") ||\n  t.includes(\"value\")\n) {\n  cluster = \"value_convenience\";\n}\n\n// 🟢 PRODUCT QUALITY\nelse if (\n  t.includes(\"quality\") ||\n  t.includes(\"fabric\") ||\n  t.includes(\"construction\")\n) {\n  cluster = \"product_quality\";\n}\n\nreturn {\n  json: {\n    ...item.json,\n    cluster\n  }\n};\n\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        208
+      ],
+      "id": "c986c1ca-3bbb-42d6-9fe5-448c3f00ff6f",
+      "name": "Assign Clusters"
+    },
+    {
+      "parameters": {
+        "jsCode": "const map = new Map();\n\nfor (const item of items) {\n  const cluster = item.json.cluster || \"other\";\n  const rating = Number(item.json.rating ?? 0);\n  const sentiment = item.json.sentiment || \"neutral\";\n\n  if (!map.has(cluster)) {\n    map.set(cluster, {\n      cluster,\n      count: 0,\n      sumRating: 0,\n      pos: 0,\n      neg: 0,\n      neu: 0\n    });\n  }\n\n  const row = map.get(cluster);\n  row.count += 1;\n  row.sumRating += rating;\n\n  if (sentiment === \"positive\") row.pos += 1;\n  else if (sentiment === \"negative\") row.neg += 1;\n  else row.neu += 1;\n}\n\nconst rows = [...map.values()].map(r => ({\n  cluster: r.cluster,\n  mentions: r.count,\n  avgRating: r.sumRating / r.count,\n  posShare: r.pos / r.count,\n  negShare: r.neg / r.count\n}));\n\nrows.sort((a, b) => b.mentions - a.mentions);\n\nreturn rows.map(r => ({ json: r }));\n\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        128
+      ],
+      "id": "f47ed162-54bd-4054-96a7-da78ee635ded",
+      "name": "Cluster Metrics"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Teniamo solo review utili come evidenze:\n// - negative\n// - oppure rating <= 2\n// - oppure con key_issue significativo\n\nreturn items\n  .filter(i =>\n    i.json.sentiment === \"negative\" ||\n    i.json.rating <= 2 ||\n    (i.json.key_issue && i.json.key_issue.length > 20)\n  )\n  .map(i => ({\n    json: {\n      cluster: i.json.cluster,\n      sentiment: i.json.sentiment,\n      rating: i.json.rating,\n      summary: i.json.summary,\n      key_issue: i.json.key_issue\n    }\n  }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        704,
+        288
+      ],
+      "id": "a9fb6d8e-c388-40b9-98e0-f478783eb832",
+      "name": "Pick Key Reviews"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== CONFIG =====\nconst MAX_PER_CLUSTER = 2; // cambia a 3 se vuoi 3 esempi per cluster\n\n// ===== HELPERS =====\nfunction safeStr(x) {\n  return (x ?? \"\").toString().trim();\n}\n\nfunction scoreExample(r) {\n  const rating = Number(r.rating ?? 3);\n  const keyLen = safeStr(r.key_issue).length;\n  const sumLen = safeStr(r.summary).length;\n\n  // Più basso rating => più \"forte\" (soprattutto per pain point)\n  // key_issue più lunga => più specifica => più utile come evidenza\n  // summary più lunga => più informativa (ma peso leggero)\n  return (6 - rating) * 10 + Math.min(keyLen, 120) * 0.2 + Math.min(sumLen, 200) * 0.05;\n}\n\n// ===== MAIN =====\nconst byCluster = new Map();\n\n// 1) Raggruppa input per cluster\nfor (const item of items) {\n  const r = item.json || {};\n  const cluster = safeStr(r.cluster) || \"other\";\n\n  if (!byCluster.has(cluster)) byCluster.set(cluster, []);\n  byCluster.get(cluster).push({\n    cluster,\n    sentiment: safeStr(r.sentiment) || null,\n    rating: r.rating ?? null,\n    key_issue: safeStr(r.key_issue) || null,\n    summary: safeStr(r.summary) || null,\n  });\n}\n\n// 2) Per ogni cluster: dedup + ordina + prendi top N\nconst out = [];\n\nfor (const [cluster, reviews] of byCluster.entries()) {\n  // Dedup: usiamo summary (tagliata) come chiave\n  const seen = new Set();\n  const deduped = [];\n\n  for (const r of reviews) {\n    const dedupKey = `sum:${safeStr(r.summary).slice(0, 160)}`;\n    if (!dedupKey || dedupKey === \"sum:\") continue; // salta se vuoto\n    if (seen.has(dedupKey)) continue;\n    seen.add(dedupKey);\n    deduped.push(r);\n  }\n\n  // Ordina per score decrescente (più alto = più interessante)\n  deduped.sort((a, b) => scoreExample(b) - scoreExample(a));\n\n  // Prendi massimo N esempi\n  const top = deduped.slice(0, MAX_PER_CLUSTER);\n\n  // Push output\n  for (const r of top) {\n    out.push({\n      json: {\n        cluster,\n        sentiment: r.sentiment,\n        rating: r.rating,\n        key_issue: r.key_issue,\n        summary: r.summary,\n      }\n    });\n  }\n}\n\n// (opzionale) Ordina output per cluster e poi rating\nout.sort((a, b) => {\n  const ca = safeStr(a.json.cluster);\n  const cb = safeStr(b.json.cluster);\n  if (ca !== cb) return ca.localeCompare(cb);\n  return Number(a.json.rating ?? 3) - Number(b.json.rating ?? 3);\n});\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        288
+      ],
+      "id": "c9abe282-010e-4782-b49e-1543f620b80f",
+      "name": "Customer Evidence"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Load Reviews": {
+      "main": [
+        [
+          {
+            "node": "Parse Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Analysis": {
+      "main": [
+        [
+          {
+            "node": "Load Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Reviews": {
+      "main": [
+        [
+          {
+            "node": "Normalize Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Reviews": {
+      "main": [
+        [
+          {
+            "node": "Clean Topics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Topics": {
+      "main": [
+        [
+          {
+            "node": "Explode Topics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explode Topics": {
+      "main": [
+        [
+          {
+            "node": "Assign Clusters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assign Clusters": {
+      "main": [
+        [
+          {
+            "node": "Cluster Metrics",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Pick Key Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cluster Metrics": {
+      "main": [
+        []
+      ]
+    },
+    "Pick Key Reviews": {
+      "main": [
+        [
+          {
+            "node": "Customer Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "13eca3fb-9429-475a-8422-c161c5c038e1",
+  "meta": {
+    "instanceId": "254a1f801a004450589706e9f5ce886885817fb64b7f4e1021168c424bd09487"
+  },
+  "id": "wiJBYcOsMdsMCWwNwLgh2",
+  "tags": []
+}
